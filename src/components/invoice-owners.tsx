@@ -3,11 +3,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Plus, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
-import { saveInvoiceOwner, deleteInvoiceOwner } from "@/lib/finance.functions";
+
+import { saveInvoiceOwner, deleteInvoiceOwner, listInvoiceOwners } from "@/lib/finance.functions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-export function useInvoiceOwners(){return useQuery({queryKey:["invoice-owners"],queryFn:async()=>{const {data,error}=await supabase.from("invoice_owners").select("*").order("name");if(error)throw error;return data??[];}});}
+export function useInvoiceOwners(){const fetchOwners=useServerFn(listInvoiceOwners);return useQuery({queryKey:["invoice-owners"],queryFn:()=>fetchOwners()});}
 export function InvoiceOwnersView(){
  const {data:owners=[],error}=useInvoiceOwners();const qc=useQueryClient();const save=useServerFn(saveInvoiceOwner);const del=useServerFn(deleteInvoiceOwner);
  const [editing,setEditing]=useState<{id?:string;name:string}|null>(null);const [busy,setBusy]=useState(false);

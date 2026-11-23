@@ -4,14 +4,14 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { LayoutGrid, FileText, CheckCircle2, CreditCard, Plus, Pencil, Trash2, Check, X, Users, LogOut, Shield, Building2, BarChart3, Receipt, History } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
 import { type Invoice, type Approval, type Payment, total, money, fmtDate, balance, canEdit, canRecordPayment } from "@/lib/invoices";
 import { Button } from "@/components/ui/button";
 import { SuppliersView, InvoiceEditor, ApprovalHistory, PaymentEditor, ExpenseCharts, ReportsView, ExportButton, FinanceModal } from "@/components/finance";
 import { InvoiceOwnersView } from "@/components/invoice-owners";
-import { recordPayment } from "@/lib/finance.functions";
+import { recordPayment, listInvoices, setInvoiceApproval, deleteInvoice } from "@/lib/finance.functions";
+import { signOut as signOutFn } from "@/lib/auth.functions";
 import { openInvoicePdf } from "@/lib/invoice-pdf";
-import { createAppUser, deleteAppUser, setAppUserRole } from "@/lib/admin.functions";
+import { createAppUser, deleteAppUser, setAppUserRole, listUsers, type AppUser } from "@/lib/admin.functions";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({ meta: [
@@ -34,14 +34,7 @@ const errMsg = (e: unknown) => (e as { message?: string })?.message ?? "Somethin
 
 function useMe() {
   const { user } = Route.useRouteContext();
-  const q = useQuery({ queryKey: ["me", user.id], queryFn: async () => {
-    const [{ data: roles }, { data: profile }] = await Promise.all([
-      supabase.from("user_roles").select("role").eq("user_id", user.id),
-      supabase.from("profiles").select("full_name, email").eq("id", user.id).maybeSingle(),
-    ]);
-    return { isAdmin: !!roles?.some((r) => r.role === "admin"), name: profile?.full_name || user.email || "" };
-  } });
-  return { userId: user.id, isAdmin: q.data?.isAdmin ?? false, name: q.data?.name ?? "", loaded: q.isSuccess };
+  return { userId: user.userId, isAdmin: user.isAdmin, name: user.fullName || user.email, loaded: true };
 }
 
 function App() {
@@ -50,22 +43,21 @@ function App() {
   const navigate = useNavigate();
   const [view, setView] = useState<View>("overview");
   const [editing, setEditing] = useState<Invoice | null | "new">(null);
-  const { data: list = [], error: invoiceError, isLoading } = useQuery({ queryKey: ["invoices"], queryFn: async () => {
-    const { data, error } = await supabase.from("invoices").select("*").order("created_at", { ascending: false });
-    if (error) throw error;
-    return data as unknown as Invoice[];
-  } });
+  const fetchInvoices = useServerFn(listInvoices);
+  const approve = useServerFn(setInvoiceApproval);
+  const removeInvoice = useServerFn(deleteInvoice);
+  const logout = useServerFn(signOutFn);
+  const { data: list = [], error: invoiceError, isLoading } = useQuery({ queryKey: ["invoices"], queryFn: () => fetchInvoices() as Promise<Invoice[]> });
   const refresh = () => qc.invalidateQueries({ queryKey: ["invoices"] });
   const update = useMutation({
-    mutationFn: async ({ id, p }: { id: string; p: Partial<Invoice> }) => { const { error } = await supabase.from("invoices").update(p).eq("id", id); if (error) throw error; },
+    mutationFn: async ({ id, p }: { id: string; p: Pick<Invoice, "approval"> & { rejection_reason?: string } }) => { await approve({ data: { id, approval: p.approval, reason: p.rejection_reason ?? null } }); },
     onSuccess: refresh, onError: (e) => toast.error(errMsg(e)),
   });
   const remove = async (id: string) => {
     if (!confirm("Delete this invoice?")) return;
-    const { error } = await supabase.from("invoices").delete().eq("id", id);
-    error ? toast.error(error.message) : (toast.success("Invoice deleted"), refresh());
+    try { await removeInvoice({ data: { id } }); toast.success("Invoice deleted"); refresh(); } catch (e) { toast.error(errMsg(e)); }
   };
-  const signOut = async () => { await qc.cancelQueries(); qc.clear(); await supabase.auth.signOut(); navigate({ to: "/auth", replace: true }); };
+  const signOut = async () => { await qc.cancelQueries(); try { await logout(); } finally { qc.clear(); navigate({ to: "/auth", replace: true }); } };
   const pending = list.filter((i) => i.approval === "Pending").length;
 
   const nav: [View, string, typeof FileText][] = [["overview", "Overview", LayoutGrid], ["invoices", "Invoices", FileText], ["approvals", "Approvals", CheckCircle2], ["payments", "Payments", CreditCard], ["suppliers", "Suppliers", Building2], ["gst", "GST Management", Receipt], ["expenses", "Expense Tracking", BarChart3], ["reports", "Reports", FileText], ...(me.isAdmin ? [["owners", "Invoice owners", Users] as [View, string, typeof FileText], ["users", "Users", Users] as [View, string, typeof FileText]] : [])];
@@ -181,7 +173,7 @@ function Invoices({ list, onAdd, actions }: { list: Invoice[]; onAdd: () => void
     </Card>
   </>;
 }
-function Approvals({ list, isAdmin, update }: { list: Invoice[]; isAdmin: boolean; update: (id: string, p: Partial<Invoice>) => void }) {
+function Approvals({ list, isAdmin, update }: { list: Invoice[]; isAdmin: boolean; update: (id: string, p: Pick<Invoice, "approval"> & { rejection_reason?: string }) => void }) {
   const [f, setF] = useState<Approval>("Pending");
   const [history,setHistory]=useState<Invoice|null>(null);const [paying,setPaying]=useState<Invoice|null>(null);const pay=useServerFn(recordPayment);const qc=useQueryClient();
   const [sort,setSort]=useState("date-desc");
@@ -216,19 +208,12 @@ function Payments({ list }: { list: Invoice[] }) {
   </>;
 }
 
-type AppUser = { id: string; email: string; full_name: string; created_at: string; isAdmin: boolean };
 function UsersView({ meId }: { meId: string }) {
   const qc = useQueryClient();
   const create = useServerFn(createAppUser); const del = useServerFn(deleteAppUser); const setRole = useServerFn(setAppUserRole);
+  const fetchUsers = useServerFn(listUsers);
   const [open, setOpen] = useState(false);
-  const { data: users = [] } = useQuery({ queryKey: ["users"], queryFn: async (): Promise<AppUser[]> => {
-    const [{ data: profiles, error }, { data: roles }] = await Promise.all([
-      supabase.from("profiles").select("*").order("created_at"), supabase.from("user_roles").select("user_id, role").eq("role", "admin"),
-    ]);
-    if (error) throw error;
-    const admins = new Set(roles?.map((r) => r.user_id));
-    return (profiles ?? []).map((p) => ({ ...p, isAdmin: admins.has(p.id) }));
-  } });
+  const { data: users = [] } = useQuery({ queryKey: ["users"], queryFn: (): Promise<AppUser[]> => fetchUsers() });
   const reload = () => qc.invalidateQueries({ queryKey: ["users"] });
   const run = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); toast.success(ok); reload(); } catch (e) { toast.error(errMsg(e)); } };
   return <>

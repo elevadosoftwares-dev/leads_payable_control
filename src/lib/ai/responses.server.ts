@@ -2,50 +2,25 @@ import { extractionSchema } from "../invoice-ai";
 import { createOpenAI } from "@ai-sdk/openai";
 import { streamText, Output, type ModelMessage } from "ai";
 
-import {
-  createLovableAiGatewayRunIdFetch,
-  getLovableAiGatewayRunId,
-  withLovableAiGatewayRunIdHeader,
-} from "./run-id.server.ts";
-
+/** Structured invoice extraction through the OpenAI Responses API. Server-only (holds the API key). */
 export function createResponsesCall(
   request: Request,
-  config: { baseURL: string; apiKey: string; model: string },
+  config: { apiKey: string; model: string; baseURL?: string | undefined },
   messages: ModelMessage[],
   instructions?: string,
 ) {
-  const runIdFetch = createLovableAiGatewayRunIdFetch(getLovableAiGatewayRunId(request));
   const provider = createOpenAI({
-    baseURL: `${config.baseURL.replace(/\/+$/, "").replace(/\/v1$/, "")}/v1`,
     apiKey: config.apiKey,
-    headers: { "Lovable-API-Key": config.apiKey, "X-Lovable-AIG-SDK": "vercel-ai-sdk" },
-    fetch: runIdFetch.fetch,
+    ...(config.baseURL ? { baseURL: config.baseURL } : {}),
   });
-  const reasoning = config.model !== "openai/chat-latest";
   const result = streamText({
     model: provider.responses(config.model),
-    maxRetries: 0,
+    maxRetries: 1,
     output: Output.object({ schema: extractionSchema }),
     ...(instructions ? { instructions } : {}),
     messages,
     abortSignal: request.signal,
-    providerOptions: {
-      openai: {
-        store: false,
-        ...(reasoning
-          ? {
-              forceReasoning: true,
-              reasoningEffort: "low",
-              reasoningSummary: "auto",
-              include: ["reasoning.encrypted_content"],
-            }
-          : {}),
-      },
-    },
+    providerOptions: { openai: { store: false } },
   });
-  return {
-    result,
-    response: () =>
-      withLovableAiGatewayRunIdHeader(result.toUIMessageStreamResponse({ sendReasoning: true }), runIdFetch),
-  };
+  return { result };
 }

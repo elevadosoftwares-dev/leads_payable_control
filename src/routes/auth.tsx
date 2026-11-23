@@ -2,8 +2,9 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { FileText } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
-import { needsSetup, createFirstAdmin } from "@/lib/admin.functions";
+import { useQueryClient } from "@tanstack/react-query";
+import { needsSetup, createFirstAdmin, signIn, getSession } from "@/lib/auth.functions";
+import { sessionQueryKey } from "@/lib/session";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({ meta: [
@@ -18,19 +19,21 @@ function AuthPage() {
   const nav = useNavigate();
   const checkSetup = useServerFn(needsSetup);
   const setupAdmin = useServerFn(createFirstAdmin);
+  const login = useServerFn(signIn);
+  const qc = useQueryClient();
   const [setup, setSetup] = useState(false);
   const [email, setEmail] = useState(""); const [password, setPassword] = useState(""); const [name, setName] = useState("");
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => data.user && nav({ to: "/dashboard", replace: true }));
+    getSession().then((user) => user && nav({ to: "/dashboard", replace: true })).catch(() => {});
     checkSetup().then((r) => setSetup(r.needsSetup)).catch(() => {});
   }, []);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setErr(""); setBusy(true);
     try {
       if (setup) await setupAdmin({ data: { email, password, fullName: name } });
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error) throw error;
+      await login({ data: { email, password } });
+      qc.removeQueries({ queryKey: sessionQueryKey });
       nav({ to: "/dashboard", replace: true });
     } catch (e: any) { setErr(e.message ?? "Something went wrong"); } finally { setBusy(false); }
   };
