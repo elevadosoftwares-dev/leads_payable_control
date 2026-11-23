@@ -33,7 +33,7 @@ export const listUsers = createServerFn({ method: "GET" })
 
 export const createAppUser = createServerFn({ method: "POST" })
   .middleware([requireAdmin])
-  .inputValidator(
+  .validator(
     (d: { email: string; password: string; fullName: string; role: "admin" | "user" }) => {
       if (!/^\S+@\S+\.\S+$/.test(d?.email ?? "")) throw new Error("Enter a valid email");
       if ((d.password ?? "").length < 8) throw new Error("Password must be at least 8 characters");
@@ -72,7 +72,7 @@ const userIdSchema = z.object({ userId: z.string().uuid() });
 
 export const deleteAppUser = createServerFn({ method: "POST" })
   .middleware([requireAdmin])
-  .inputValidator((d: { userId: string }) => userIdSchema.parse(d))
+  .validator((d: { userId: string }) => userIdSchema.parse(d))
   .handler(async ({ data, context }) => {
     if (data.userId.toLowerCase() === context.user.userId)
       throw new Error("You can't delete your own account");
@@ -87,7 +87,7 @@ export const deleteAppUser = createServerFn({ method: "POST" })
 
 export const setAppUserRole = createServerFn({ method: "POST" })
   .middleware([requireAdmin])
-  .inputValidator((d: { userId: string; admin: boolean }) =>
+  .validator((d: { userId: string; admin: boolean }) =>
     z.object({ userId: z.string().uuid(), admin: z.boolean() }).parse(d),
   )
   .handler(async ({ data, context }) => {

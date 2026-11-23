@@ -16,7 +16,7 @@ type User = import("./auth.server").SessionUser;
 // ConnectionPool keeps its config at runtime, but the mssql typings do not declare it.
 const poolConfig = (pool: sql.ConnectionPool) => (pool as unknown as { config: sql.config }).config;
 
-describe.skipIf(!url)("SQL Server finance rules", () => {
+describe.skipIf(!url)("SQL Server finance rules", { timeout: 30_000 }, () => {
   let db: Db;
   let fin: Finance;
   let admin: User;

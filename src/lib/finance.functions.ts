@@ -13,14 +13,14 @@ export const listSuppliers = createServerFn({ method: "GET" })
   .handler(async () => (await finance()).listSuppliers());
 export const saveSupplier = createServerFn({ method: "POST" })
   .middleware([requireAuth])
-  .inputValidator((input) => supplierSchema.parse(input))
+  .validator((input) => supplierSchema.parse(input))
   .handler(async ({ data, context }) => {
     await (await finance()).addSupplier(context.user, data);
     return { ok: true };
   });
 export const deleteSupplier = createServerFn({ method: "POST" })
   .middleware([requireAuth])
-  .inputValidator((input) => idSchema.parse(input))
+  .validator((input) => idSchema.parse(input))
   .handler(async ({ data }) => {
     await (await finance()).removeSupplier(data.id);
     return { ok: true };
@@ -32,7 +32,7 @@ export const listInvoices = createServerFn({ method: "GET" })
   .handler(async () => (await finance()).listInvoices());
 export const saveInvoice = createServerFn({ method: "POST" })
   .middleware([requireAuth])
-  .inputValidator((input) =>
+  .validator((input) =>
     z.object({ id: z.string().uuid().optional(), invoice: invoiceSchema }).parse(input),
   )
   .handler(async ({ data, context }) => {
@@ -41,14 +41,14 @@ export const saveInvoice = createServerFn({ method: "POST" })
   });
 export const deleteInvoice = createServerFn({ method: "POST" })
   .middleware([requireAuth])
-  .inputValidator((input) => idSchema.parse(input))
+  .validator((input) => idSchema.parse(input))
   .handler(async ({ data, context }) => {
     await (await finance()).deleteInvoice(context.user, data.id);
     return { ok: true };
   });
 export const setInvoiceApproval = createServerFn({ method: "POST" })
   .middleware([requireAdmin])
-  .inputValidator((input) =>
+  .validator((input) =>
     z
       .object({
         id: z.string().uuid(),
@@ -63,14 +63,14 @@ export const setInvoiceApproval = createServerFn({ method: "POST" })
   });
 export const recordPayment = createServerFn({ method: "POST" })
   .middleware([requireAuth])
-  .inputValidator((input) => paymentSchema.parse(input))
+  .validator((input) => paymentSchema.parse(input))
   .handler(async ({ data }) => {
     await (await finance()).recordPayment(data.id, data.amount_paid, data.paid_date);
     return { ok: true };
   });
 export const listApprovalHistory = createServerFn({ method: "GET" })
   .middleware([requireAuth])
-  .inputValidator((input) => idSchema.parse(input))
+  .validator((input) => idSchema.parse(input))
   .handler(async ({ data }) => (await finance()).listApprovalHistory(data.id));
 
 // ------------------------------------------------------------------ invoice owners (admin-managed masterlist)
@@ -79,14 +79,14 @@ export const listInvoiceOwners = createServerFn({ method: "GET" })
   .handler(async () => (await finance()).listInvoiceOwners());
 export const saveInvoiceOwner = createServerFn({ method: "POST" })
   .middleware([requireAdmin])
-  .inputValidator((input) => ownerSchema.parse(input))
+  .validator((input) => ownerSchema.parse(input))
   .handler(async ({ data }) => {
     await (await finance()).saveInvoiceOwner(data);
     return { ok: true };
   });
 export const deleteInvoiceOwner = createServerFn({ method: "POST" })
   .middleware([requireAdmin])
-  .inputValidator((input) => idSchema.parse(input))
+  .validator((input) => idSchema.parse(input))
   .handler(async ({ data }) => {
     await (await finance()).removeInvoiceOwner(data.id);
     return { ok: true };
@@ -95,7 +95,7 @@ export const deleteInvoiceOwner = createServerFn({ method: "POST" })
 // ------------------------------------------------------------------ invoice PDFs
 export const uploadInvoicePdfFile = createServerFn({ method: "POST" })
   .middleware([requireAuth])
-  .inputValidator((input: FormData) => {
+  .validator((input: FormData) => {
     if (!(input instanceof FormData)) throw new Error("Select a PDF invoice");
     return input;
   })
@@ -104,13 +104,13 @@ export const uploadInvoicePdfFile = createServerFn({ method: "POST" })
   }));
 export const getInvoicePdf = createServerFn({ method: "POST" })
   .middleware([requireAuth])
-  .inputValidator((input) => pdfPathSchema.parse(input))
+  .validator((input) => pdfPathSchema.parse(input))
   .handler(async ({ data, context }) => ({
     base64: await (await finance()).readPdf(context.user, data.path),
   }));
 export const discardInvoicePdf = createServerFn({ method: "POST" })
   .middleware([requireAuth])
-  .inputValidator((input) => pdfPathSchema.parse(input))
+  .validator((input) => pdfPathSchema.parse(input))
   .handler(async ({ data, context }) => {
     await (await finance()).discardPdf(context.user, data.path);
     return { ok: true };

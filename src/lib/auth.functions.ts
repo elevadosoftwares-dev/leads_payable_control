@@ -6,7 +6,7 @@ export const getSession = createServerFn({ method: "GET" }).handler(async () => 
 });
 
 export const signIn = createServerFn({ method: "POST" })
-  .inputValidator((input: { email: string; password: string }) => {
+  .validator((input: { email: string; password: string }) => {
     if (!input?.email || !input?.password) throw new Error("Enter your email and password.");
     return { email: input.email.trim().toLowerCase(), password: input.password };
   })
@@ -46,7 +46,7 @@ export const needsSetup = createServerFn({ method: "GET" }).handler(async () => 
 });
 
 export const createFirstAdmin = createServerFn({ method: "POST" })
-  .inputValidator((d: { email: string; password: string; fullName: string }) => {
+  .validator((d: { email: string; password: string; fullName: string }) => {
     if (!/^\S+@\S+\.\S+$/.test(d?.email ?? "")) throw new Error("Enter a valid email");
     if ((d.password ?? "").length < 8) throw new Error("Password must be at least 8 characters");
     return {

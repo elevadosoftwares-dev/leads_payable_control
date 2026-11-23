@@ -3,7 +3,7 @@ import { requireAuth } from "@/lib/auth-middleware";
 
 export const extractInvoicePdf = createServerFn({ method: "POST" })
   .middleware([requireAuth])
-  .inputValidator((input: FormData) => {
+  .validator((input: FormData) => {
     if (!(input instanceof FormData)) throw new Error("Select a PDF invoice");
     return input;
   })
