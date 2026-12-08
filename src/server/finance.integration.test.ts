@@ -120,11 +120,63 @@ describe.skipIf(!url)("SQL Server finance rules", { timeout: 30_000 }, () => {
       created_by: alice.userId,
     });
     await fin.saveInvoice(alice, undefined, { ...base, number: "SUP-1", supplier_id: s!.id });
-    await fin.removeSupplier(s!.id);
+    // Only the creator or an admin may delete a supplier.
+    await expect(fin.removeSupplier(bob, s!.id)).rejects.toThrow(/Only the person who added/);
+    await fin.removeSupplier(alice, s!.id);
     expect(await invoiceByNumber("SUP-1")).toMatchObject({
       supplier: "Acme Pte Ltd",
       supplier_id: null,
     });
+    await fin.addSupplier(bob, {
+      name: "Bob Supplies",
+      payment_term: "",
+      contact_numbers: "",
+      bank_details: "",
+      uen: "",
+      gst_registration_number: "",
+      address_line_1: "",
+      postal_code: "",
+      country: "",
+    });
+    const bobs = (await fin.listSuppliers()).find((x) => x.name === "Bob Supplies")!;
+    await fin.removeSupplier(admin, bobs.id);
+    expect((await fin.listSuppliers()).some((x) => x.id === bobs.id)).toBe(false);
+  });
+
+  it("password reset: one-time token, expires, signs the user out", async () => {
+    const pr = await import("./password-reset.server");
+    const { sha256Hex, verifyPassword } = await import("./crypto.server");
+    const token = "test-reset-token-0123456789abcdef";
+    const run = async (q: string) =>
+      (await db.request())
+        .input("u", sql.UniqueIdentifier, alice.userId)
+        .input("h", sql.Char(64), sha256Hex(token))
+        .query(q);
+    await run(`INSERT INTO dbo.sessions (token_hash, user_id, expires_at) VALUES (REPLICATE('a',64), @u, DATEADD(DAY,1,SYSUTCDATETIME()));
+               INSERT INTO dbo.password_resets (token_hash, user_id, expires_at) VALUES (@h, @u, DATEADD(MINUTE,60,SYSUTCDATETIME()));`);
+    expect(await pr.isResetTokenValid(token)).toBe(true);
+    await pr.resetPasswordWithToken(token, "brand-new-pass");
+    const { recordset } = await run(
+      `SELECT password_hash, (SELECT COUNT(*) FROM dbo.sessions WHERE user_id=@u) AS sessions FROM dbo.users WHERE id=@u`,
+    );
+    expect(await verifyPassword("brand-new-pass", recordset[0].password_hash)).toBe(true);
+    expect(recordset[0].sessions).toBe(0);
+    // Used once only.
+    expect(await pr.isResetTokenValid(token)).toBe(false);
+    await expect(pr.resetPasswordWithToken(token, "another-pass")).rejects.toThrow(
+      /invalid or has expired/,
+    );
+    // Expired tokens are refused.
+    const old = "test-expired-token-0123456789abcdef";
+    await (
+      await db.request()
+    )
+      .input("u", sql.UniqueIdentifier, alice.userId)
+      .input("h", sql.Char(64), sha256Hex(old))
+      .query(
+        `INSERT INTO dbo.password_resets (token_hash, user_id, expires_at) VALUES (@h, @u, DATEADD(MINUTE,-1,SYSUTCDATETIME()))`,
+      );
+    expect(await pr.isResetTokenValid(old)).toBe(false);
   });
 
   it("new invoices are Pending with database-calculated GST, Unpaid, and audited", async () => {

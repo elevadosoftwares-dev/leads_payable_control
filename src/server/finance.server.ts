@@ -1,6 +1,6 @@
 // Suppliers, invoices, approvals, payments, invoice owners and invoice PDFs.
-// These functions hold the access rules that the Lovable version kept in Postgres RLS policies
-// and triggers. The accounting maths (GST, payment status, unique invoice numbers, payment needs
+// These functions hold the access rules (who may edit, delete, approve or pay), checked inside
+// transactions where it matters. The accounting maths (GST, payment status, unique invoice numbers, payment needs
 // approval) is enforced by database/schema.sql itself.
 import { randomUUID } from "node:crypto";
 
@@ -152,13 +152,23 @@ export async function addSupplier(user: SessionUser, s: SupplierInput) {
     );
 }
 
-/** Any team member may delete a supplier; invoices keep the supplier name (supplier_id is cleared). */
-export async function removeSupplier(id: string) {
-  await (
+/**
+ * Only the person who added a supplier, or an admin, may delete it. Invoices keep the supplier
+ * name (supplier_id is cleared).
+ */
+export async function removeSupplier(user: SessionUser, id: string) {
+  const { recordset } = await (
     await request()
   )
     .input("id", sql.UniqueIdentifier, id)
-    .query(`DELETE FROM dbo.suppliers WHERE id = @id`);
+    .input("user_id", sql.UniqueIdentifier, user.userId)
+    .input("is_admin", sql.Bit, user.isAdmin)
+    .query(
+      `DELETE FROM dbo.suppliers OUTPUT deleted.id
+        WHERE id = @id AND (@is_admin = 1 OR created_by = @user_id)`,
+    );
+  if (!recordset.length)
+    throw new Error("Only the person who added this supplier or an admin can delete it");
 }
 
 // ------------------------------------------------------------------ invoice owners

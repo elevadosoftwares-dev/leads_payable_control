@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { LayoutGrid, FileText, CheckCircle2, CreditCard, Plus, Pencil, Trash2, Check, X, Users, LogOut, Shield, Building2, BarChart3, Receipt, History } from "lucide-react";
+import { LayoutGrid, FileText, CheckCircle2, CreditCard, Plus, Pencil, Trash2, Check, X, Users, LogOut, Shield, Building2, BarChart3, Receipt, History, MessageCircle, KeyRound } from "lucide-react";
 import { type Invoice, type Approval, type Payment, total, money, fmtDate, balance, canEdit, canRecordPayment } from "@/lib/invoices";
 import { Button } from "@/components/ui/button";
 import { SuppliersView, InvoiceEditor, ApprovalHistory, PaymentEditor, ExpenseCharts, ReportsView, ExportButton, FinanceModal } from "@/components/finance";
@@ -11,7 +11,8 @@ import { InvoiceOwnersView } from "@/components/invoice-owners";
 import { recordPayment, listInvoices, setInvoiceApproval, deleteInvoice } from "@/lib/finance.functions";
 import { signOut as signOutFn } from "@/lib/auth.functions";
 import { openInvoicePdf } from "@/lib/invoice-pdf";
-import { createAppUser, deleteAppUser, setAppUserRole, listUsers, type AppUser } from "@/lib/admin.functions";
+import { FinanceAssistant, InvoiceReview, ReviewButton, PaymentSuggestions } from "@/components/finance-ai";
+import { createAppUser, deleteAppUser, setAppUserRole, setAppUserPassword, listUsers, type AppUser } from "@/lib/admin.functions";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({ meta: [
@@ -22,7 +23,7 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
   component: App,
 });
 
-type View = "overview" | "invoices" | "approvals" | "payments" | "users" | "suppliers" | "expenses" | "gst" | "reports" | "owners";
+type View = "overview" | "invoices" | "approvals" | "payments" | "users" | "suppliers" | "expenses" | "gst" | "reports" | "owners" | "assistant";
 const statusCls: Record<string, string> = {
   Pending: "bg-warning/15 text-warning", Approved: "bg-success/15 text-success", Rejected: "bg-destructive/15 text-destructive",
   Scheduled: "bg-muted text-muted-foreground", Processing: "bg-info/15 text-info", Paid: "bg-success/15 text-success", "On hold": "bg-warning/15 text-warning",
@@ -60,8 +61,8 @@ function App() {
   const signOut = async () => { await qc.cancelQueries(); try { await logout(); } finally { qc.clear(); navigate({ to: "/auth", replace: true }); } };
   const pending = list.filter((i) => i.approval === "Pending").length;
 
-  const nav: [View, string, typeof FileText][] = [["overview", "Overview", LayoutGrid], ["invoices", "Invoices", FileText], ["approvals", "Approvals", CheckCircle2], ["payments", "Payments", CreditCard], ["suppliers", "Suppliers", Building2], ["gst", "GST Management", Receipt], ["expenses", "Expense Tracking", BarChart3], ["reports", "Reports", FileText], ...(me.isAdmin ? [["owners", "Invoice owners", Users] as [View, string, typeof FileText], ["users", "Users", Users] as [View, string, typeof FileText]] : [])];
-  const titles: Record<View, string> = { overview: "Overview", invoices: "Invoices", approvals: "Approvals", payments: "Payments", users: "Users", suppliers: "Supplier management", gst: "GST Management", expenses: "Expense Tracking", reports: "Reports", owners: "Invoice owners" };
+  const nav: [View, string, typeof FileText][] = [["overview", "Overview", LayoutGrid], ["invoices", "Invoices", FileText], ["approvals", "Approvals", CheckCircle2], ["payments", "Payments", CreditCard], ["suppliers", "Suppliers", Building2], ["gst", "GST Management", Receipt], ["expenses", "Expense Tracking", BarChart3], ["reports", "Reports", FileText], ["assistant", "Assistant", MessageCircle], ...(me.isAdmin ? [["owners", "Invoice owners", Users] as [View, string, typeof FileText], ["users", "Users", Users] as [View, string, typeof FileText]] : [])];
+  const titles: Record<View, string> = { overview: "Overview", invoices: "Invoices", approvals: "Approvals", payments: "Payments", users: "Users", suppliers: "Supplier management", gst: "GST Management", expenses: "Expense Tracking", reports: "Reports", owners: "Invoice owners", assistant: "Finance assistant" };
   const rowActions = (i: Invoice) => canEdit(i, me.userId, me.isAdmin) ? <><IconBtn label="Edit" onClick={() => setEditing(i)}><Pencil size={15} /></IconBtn><IconBtn label="Delete" onClick={() => remove(i.id)}><Trash2 size={15} /></IconBtn></> : <span className="text-xs text-muted-foreground">Locked</span>;
   const initials = me.name.split(/[\s@]/).filter(Boolean).slice(0, 2).map((s) => s[0]?.toUpperCase()).join("");
 
@@ -102,6 +103,7 @@ function App() {
           {view === "invoices" && <Invoices list={list} onAdd={() => setEditing("new")} actions={rowActions} />}
           {view === "approvals" && <Approvals list={list} isAdmin={me.isAdmin} update={(id, p) => update.mutate({ id, p })} />}
           {view === "payments" && <Payments list={list} />}
+          {view === "assistant" && <FinanceAssistant/>}
           {view === "owners" && me.isAdmin && <InvoiceOwnersView/>}
           {view === "users" && me.isAdmin && <UsersView meId={me.userId} />}
         </div>
@@ -152,12 +154,13 @@ function Table({ rows, showPayment, actions }: { rows: Invoice[]; showPayment?: 
 const IconBtn = ({ onClick, label, children }: { onClick: () => void; label: string; children: ReactNode }) => <Button variant="ghost" aria-label={label} title={label} onClick={onClick} className="rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground">{children}</Button>;
 
 function Overview({ list, onAdd, onAll, actions }: { list: Invoice[]; onAdd: () => void; onAll: () => void; actions: (i: Invoice) => ReactNode }) {
+  const statColors = ["border-info/25 bg-info/10 text-info", "border-warning/25 bg-warning/10 text-warning", "border-primary/25 bg-primary/10 text-primary", "border-success/25 bg-success/10 text-success"];
   const stats = [["Total invoices", list.length, "In this workspace"], ["Awaiting approval", list.filter((i) => i.approval === "Pending").length, "Needs admin action"],
     ["Payment due", list.filter((i) => i.approval === "Approved" && balance(i) > 0).length, "Approved, not yet paid"], ["Paid", list.filter((i) => i.approval === "Approved" && i.payment === "Fully paid").length, "Payment marked complete"]] as const;
   const h = new Date().getHours();
   return <>
     <Heading eyebrow="Payables workspace" title={h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"} sub="Track invoices, approvals, and payment status in one place." action={<AddBtn onClick={onAdd} />} />
-    <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">{stats.map(([l, v, n]) => <div key={l} className="rounded-lg border bg-card p-4"><div className="text-sm text-muted-foreground">{l}</div><div className="mt-2 text-2xl font-semibold sm:text-3xl">{v}</div><div className="text-xs text-muted-foreground">{n}</div></div>)}</div>
+    <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">{stats.map(([l, v, n], index) => <div key={l} className={`rounded-lg border p-4 ${statColors[index]}`}><div className="text-sm font-medium text-foreground">{l}</div><div className="mt-2 text-2xl font-semibold sm:text-3xl">{v}</div><div className="text-xs text-muted-foreground">{n}</div></div>)}</div>
     <Card title="Recent invoices" sub="Latest invoices in your payable list" right={<Button variant="ghost" onClick={onAll} className="text-sm font-medium text-primary">View all</Button>}>
       <Table rows={list.slice(0, 5)} actions={actions} />
     </Card>
@@ -175,7 +178,7 @@ function Invoices({ list, onAdd, actions }: { list: Invoice[]; onAdd: () => void
 }
 function Approvals({ list, isAdmin, update }: { list: Invoice[]; isAdmin: boolean; update: (id: string, p: Pick<Invoice, "approval"> & { rejection_reason?: string }) => void }) {
   const [f, setF] = useState<Approval>("Pending");
-  const [history,setHistory]=useState<Invoice|null>(null);const [paying,setPaying]=useState<Invoice|null>(null);const pay=useServerFn(recordPayment);const qc=useQueryClient();
+  const [history,setHistory]=useState<Invoice|null>(null);const [reviewing,setReviewing]=useState<Invoice|null>(null);const [paying,setPaying]=useState<Invoice|null>(null);const pay=useServerFn(recordPayment);const qc=useQueryClient();
   const [sort,setSort]=useState("date-desc");
   const [rejecting,setRejecting]=useState<Invoice|null>(null);const [reason,setReason]=useState("");
   const [k,dir]=sort.split("-");const val=(i:Invoice):string|number=>k==="date"?i.invoice_date:k==="number"?i.number.toLowerCase():k==="supplier"?i.supplier.toLowerCase():total(i);
@@ -184,12 +187,13 @@ function Approvals({ list, isAdmin, update }: { list: Invoice[]; isAdmin: boolea
   return <>
     <Heading eyebrow="Review queue" title="Approvals" sub={isAdmin ? "Review invoices before they move to payment." : "Only admins can approve or reject invoices."} />
     <Card title={f === "Pending" ? "Awaiting review" : f} sub="Confirm invoice details before approval." right={<div className="flex flex-wrap items-center gap-2"><select aria-label="Sort approvals" className="rounded-md border bg-background p-2 text-sm" value={sort} onChange={e=>setSort(e.target.value)}><option value="date-desc">Date: newest first</option><option value="date-asc">Date: oldest first</option><option value="number-asc">Invoice No. A–Z</option><option value="number-desc">Invoice No. Z–A</option><option value="supplier-asc">Supplier A–Z</option><option value="supplier-desc">Supplier Z–A</option><option value="amount-desc">Total: high to low</option><option value="amount-asc">Total: low to high</option></select><Tabs value={f} onChange={setF} opts={[["Pending", `Awaiting review (${n})`], ["Approved", "Approved"], ["Rejected", "Rejected"]]} /></div>}>
-      <Table rows={rows} showPayment actions={(i) => <>{canRecordPayment(i)&&<Button size="sm" variant="outline" onClick={()=>setPaying(i)}><CreditCard size={13}/>Paid</Button>}<IconBtn label="Approval history" onClick={()=>setHistory(i)}><History size={15}/></IconBtn>{!isAdmin ? <AdminOnly /> : <>
+      <Table rows={rows} showPayment actions={(i) => <>{canRecordPayment(i)&&<Button size="sm" variant="outline" onClick={()=>setPaying(i)}><CreditCard size={13}/>Paid</Button>}{i.approval==="Pending"&&<ReviewButton onClick={()=>setReviewing(i)}/>}<IconBtn label="Approval history" onClick={()=>setHistory(i)}><History size={15}/></IconBtn>{!isAdmin ? <AdminOnly /> : <>
         {i.approval !== "Approved" && <Button variant="ghost" onClick={() => update(i.id, { approval: "Approved" })} className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground"><Check size={13} />Approve</Button>}
         {i.approval !== "Rejected" && <Button variant="ghost" onClick={() => {setReason("");setRejecting(i);}} className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium"><X size={13} />Reject</Button>}
       </>}</>} />
       {rejecting&&<FinanceModal title={`Reject invoice · ${rejecting.number}`} onClose={()=>setRejecting(null)} onSubmit={()=>{if(!reason.trim()){toast.error("Please enter a reason");return;}update(rejecting.id,{approval:"Rejected",rejection_reason:reason.trim()});setRejecting(null);}}><label className="block text-sm">Reason for rejection<textarea required maxLength={1000} autoFocus className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm" value={reason} onChange={e=>setReason(e.target.value)}/></label></FinanceModal>}
       {paying&&<PaymentEditor invoice={paying} onClose={()=>setPaying(null)} onSave={async(amount,date)=>{await pay({data:{id:paying.id,amount_paid:amount,paid_date:date}});await qc.invalidateQueries({queryKey:["invoices"]});toast.success("Payment updated");}}/>}
+      {reviewing&&<InvoiceReview invoice={reviewing} onClose={()=>setReviewing(null)}/>}
       {history&&<ApprovalHistory invoice={history} onClose={()=>setHistory(null)}/> }
     </Card>
   </>;
@@ -201,6 +205,7 @@ function Payments({ list }: { list: Invoice[] }) {
   const [editing,setEditing]=useState<Invoice|null>(null);
   const rows=list.filter(i=>i.approval==="Approved" && (st==="all" || i.payment===st));
   return <><Heading eyebrow="Disbursement" title="Payment Management" sub="" action={<ExportButton rows={rows} name="payables"/>}/>
+    <PaymentSuggestions/>
     <Card title="Approved invoices" right={<Tabs value={st} onChange={setSt} opts={[["all","All"],["Unpaid","Unpaid"],["Partially paid","Partially paid"],["Fully paid","Fully paid"]]}/>}>
       <Table rows={rows} showPayment actions={i=><Button size="sm" variant="outline" onClick={()=>setEditing(i)}><CreditCard size={13}/>{i.payment==="Fully paid"?"Edit payment":"Paid"}</Button>}/>
     </Card>
@@ -210,9 +215,10 @@ function Payments({ list }: { list: Invoice[] }) {
 
 function UsersView({ meId }: { meId: string }) {
   const qc = useQueryClient();
-  const create = useServerFn(createAppUser); const del = useServerFn(deleteAppUser); const setRole = useServerFn(setAppUserRole);
+  const create = useServerFn(createAppUser); const del = useServerFn(deleteAppUser); const setRole = useServerFn(setAppUserRole); const setPwd = useServerFn(setAppUserPassword);
   const fetchUsers = useServerFn(listUsers);
   const [open, setOpen] = useState(false);
+  const [pwdFor, setPwdFor] = useState<AppUser | null>(null);
   const { data: users = [] } = useQuery({ queryKey: ["users"], queryFn: (): Promise<AppUser[]> => fetchUsers() });
   const reload = () => qc.invalidateQueries({ queryKey: ["users"] });
   const run = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); toast.success(ok); reload(); } catch (e) { toast.error(errMsg(e)); } };
@@ -229,12 +235,14 @@ function UsersView({ meId }: { meId: string }) {
             <td className="px-4 py-3">{new Date(u.created_at).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</td>
             <td className="px-4 py-3">{u.id !== meId && <div className="flex items-center gap-1">
               <Button variant="ghost" onClick={() => run(() => setRole({ data: { userId: u.id, admin: !u.isAdmin } }), "Role updated")} className="rounded-md border px-2.5 py-1 text-xs">{u.isAdmin ? "Make user" : "Make admin"}</Button>
+              <IconBtn label="Set password" onClick={() => setPwdFor(u)}><KeyRound size={15} /></IconBtn>
               <IconBtn label="Delete user" onClick={() => confirm(`Delete ${u.email}?`) && run(() => del({ data: { userId: u.id } }), "User deleted")}><Trash2 size={15} /></IconBtn>
             </div>}</td>
           </tr>))}</tbody>
       </table></div>
     </Card>
     {open && <UserForm onClose={() => setOpen(false)} onSubmit={async (d) => { try { await create({ data: d }); toast.success("User added"); setOpen(false); reload(); } catch (e) { toast.error(errMsg(e)); } }} />}
+    {pwdFor && <PasswordForm user={pwdFor} onClose={() => setPwdFor(null)} onSubmit={async (password) => { try { await setPwd({ data: { userId: pwdFor.id, password } }); toast.success("Password updated; the user has been signed out"); setPwdFor(null); } catch (e) { toast.error(errMsg(e)); } }} />}
   </>;
 }
 const field = "w-full rounded-md border bg-background px-3 py-2 text-sm";
@@ -255,5 +263,12 @@ function UserForm({ onClose, onSubmit }: { onClose: () => void; onSubmit: (d: { 
     <label className="block text-sm">Email<input type="email" required className={field} value={d.email} onChange={(e) => setD({ ...d, email: e.target.value })} /></label>
     <label className="block text-sm">Temporary password<input type="text" required minLength={8} className={field} value={d.password} onChange={(e) => setD({ ...d, password: e.target.value })} /></label>
     <label className="block text-sm">Role<select className={field} value={d.role} onChange={(e) => setD({ ...d, role: e.target.value as "admin" | "user" })}><option value="user">User — can add records</option><option value="admin">Admin — approves payments, manages users</option></select></label>
+  </Modal>;
+}
+function PasswordForm({ user, onClose, onSubmit }: { user: AppUser; onClose: () => void; onSubmit: (password: string) => void }) {
+  const [password, setPassword] = useState("");
+  return <Modal title={`Set password · ${user.email}`} onClose={onClose} onSubmit={() => onSubmit(password)}>
+    <p className="text-sm text-muted-foreground">Give the user this new password. They will be signed out on all devices.</p>
+    <label className="block text-sm">New password<input type="text" required minLength={8} autoComplete="new-password" className={field} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
   </Modal>;
 }

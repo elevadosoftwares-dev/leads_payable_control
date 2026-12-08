@@ -20,3 +20,10 @@
 - [x] Extract invoice PDFs through authenticated AI calls
 - [x] Review suggestions before applying to unsaved invoice fields
 - [x] Verify extraction, accounting safeguards and mobile layout
+
+# Version 3 (self-hosted, same SQL Server database as v2)
+- [x] Finance assistant, AI invoice review, payment suggestions and spending summaries via OpenAI
+- [x] Forgot password with emailed one-time links (SMTP) and admin "Set password"
+- [x] Suppliers deletable only by their creator or an admin
+- [x] Theme refresh (green GST heading row, tinted overview tiles)
+- [x] Unit + SQL Server integration tests, production build and end-to-end smoke test

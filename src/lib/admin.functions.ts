@@ -33,19 +33,17 @@ export const listUsers = createServerFn({ method: "GET" })
 
 export const createAppUser = createServerFn({ method: "POST" })
   .middleware([requireAdmin])
-  .validator(
-    (d: { email: string; password: string; fullName: string; role: "admin" | "user" }) => {
-      if (!/^\S+@\S+\.\S+$/.test(d?.email ?? "")) throw new Error("Enter a valid email");
-      if ((d.password ?? "").length < 8) throw new Error("Password must be at least 8 characters");
-      if (d.role !== "admin" && d.role !== "user") throw new Error("Invalid role");
-      return {
-        email: d.email.trim().toLowerCase(),
-        password: d.password,
-        fullName: (d.fullName ?? "").trim().slice(0, 100),
-        role: d.role,
-      };
-    },
-  )
+  .validator((d: { email: string; password: string; fullName: string; role: "admin" | "user" }) => {
+    if (!/^\S+@\S+\.\S+$/.test(d?.email ?? "")) throw new Error("Enter a valid email");
+    if ((d.password ?? "").length < 8) throw new Error("Password must be at least 8 characters");
+    if (d.role !== "admin" && d.role !== "user") throw new Error("Invalid role");
+    return {
+      email: d.email.trim().toLowerCase(),
+      password: d.password,
+      fullName: (d.fullName ?? "").trim().slice(0, 100),
+      role: d.role,
+    };
+  })
   .handler(async ({ data }) => {
     const { request, sql, isDuplicateKeyError, lowerId } = await import("@/server/db.server");
     const { hashPassword } = await import("@/server/crypto.server");
@@ -82,6 +80,25 @@ export const deleteAppUser = createServerFn({ method: "POST" })
     await req
       .input("id", sql.UniqueIdentifier, data.userId)
       .query(`DELETE FROM dbo.users WHERE id = @id`);
+    return { ok: true };
+  });
+
+/** Admin sets a new password for another user; that user is signed out everywhere. */
+export const setAppUserPassword = createServerFn({ method: "POST" })
+  .middleware([requireAdmin])
+  .validator((d: { userId: string; password: string }) =>
+    z
+      .object({
+        userId: z.string().uuid(),
+        password: z.string().min(8, "Password must be at least 8 characters").max(200),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data }) => {
+    const { request } = await import("@/server/db.server");
+    const { hashPassword } = await import("@/server/crypto.server");
+    const { setPassword } = await import("@/server/password-reset.server");
+    await setPassword(await request(), data.userId, await hashPassword(data.password));
     return { ok: true };
   });
 

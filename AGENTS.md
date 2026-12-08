@@ -30,3 +30,13 @@ gateway or `@lovable.dev/*` packages.
 - PDF AI extraction uses authenticated server functions calling OpenAI directly; reviewed
   suggestions update only unsaved invoice fields so approval and payment rules remain
   authoritative.
+- Finance AI (assistant, invoice review, payment suggestions, spending summaries) is advisory
+  only: rule checks and due dates are computed in `src/lib/finance-ai.ts`, and the model only
+  comments on data loaded server-side for a signed-in user, so approval/payment controls stay
+  authoritative. Model calls go through `src/lib/ai/openai.server.ts`; supplier bank details and
+  contacts are never sent to the model.
+- Suppliers are deleted only by their creator or an admin (`removeSupplier`).
+- Password recovery uses one-time tokens in `dbo.password_resets` (SHA-256 stored, 60 minutes,
+  single use) emailed over SMTP to the public `/reset-password` page; the token travels in the URL
+  fragment. A reset or an admin "Set password" ends all of that user's sessions. Never treat an
+  ordinary signed-in session as permission to reset a password.

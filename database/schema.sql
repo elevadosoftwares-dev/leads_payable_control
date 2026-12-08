@@ -166,3 +166,17 @@ CREATE TABLE dbo.invoice_pdfs (
 
 -- ---------------------------------------------------------------- later changes
 -- Append guarded ALTER statements here (see the note at the top of this file).
+
+-- v3: password recovery. One-time reset links: token_hash is the SHA-256 of the random token in
+-- the emailed link; a token expires after 60 minutes and is marked used once it resets a password.
+IF OBJECT_ID(N'dbo.password_resets', N'U') IS NULL
+CREATE TABLE dbo.password_resets (
+  token_hash CHAR(64)         NOT NULL CONSTRAINT pk_password_resets PRIMARY KEY,
+  user_id    UNIQUEIDENTIFIER NOT NULL
+    CONSTRAINT fk_password_resets_user REFERENCES dbo.users(id) ON DELETE CASCADE,
+  expires_at DATETIME2(3)     NOT NULL,
+  used_at    DATETIME2(3)     NULL,
+  created_at DATETIME2(3)     NOT NULL CONSTRAINT df_password_resets_created_at DEFAULT SYSUTCDATETIME()
+);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_password_resets_user')
+  CREATE INDEX ix_password_resets_user ON dbo.password_resets(user_id, created_at DESC);

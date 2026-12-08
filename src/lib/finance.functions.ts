@@ -21,8 +21,8 @@ export const saveSupplier = createServerFn({ method: "POST" })
 export const deleteSupplier = createServerFn({ method: "POST" })
   .middleware([requireAuth])
   .validator((input) => idSchema.parse(input))
-  .handler(async ({ data }) => {
-    await (await finance()).removeSupplier(data.id);
+  .handler(async ({ data, context }) => {
+    await (await finance()).removeSupplier(context.user, data.id);
     return { ok: true };
   });
 

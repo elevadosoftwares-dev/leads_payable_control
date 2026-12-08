@@ -5,6 +5,7 @@ import { FileText } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { needsSetup, createFirstAdmin, signIn, getSession } from "@/lib/auth.functions";
 import { sessionQueryKey } from "@/lib/session";
+import { ForgotPasswordForm } from "@/components/password-recovery";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({ meta: [
@@ -22,6 +23,7 @@ function AuthPage() {
   const login = useServerFn(signIn);
   const qc = useQueryClient();
   const [setup, setSetup] = useState(false);
+  const [forgot, setForgot] = useState(false);
   const [email, setEmail] = useState(""); const [password, setPassword] = useState(""); const [name, setName] = useState("");
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -38,6 +40,7 @@ function AuthPage() {
     } catch (e: any) { setErr(e.message ?? "Something went wrong"); } finally { setBusy(false); }
   };
   const field = "w-full rounded-md border bg-background px-3 py-2 text-sm";
+  if (forgot) return <ForgotPasswordForm initialEmail={email} onBack={() => setForgot(false)} />;
   return (
     <div className="grid min-h-screen place-items-center bg-background p-4">
       <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-lg border bg-card p-6">
@@ -49,6 +52,7 @@ function AuthPage() {
         <label className="block text-sm">Password<input type="password" className={field} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={setup ? 8 : undefined} /></label>
         {err && <p className="text-sm text-destructive">{err}</p>}
         <button disabled={busy} className="w-full rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-60">{busy ? "Please wait…" : setup ? "Create admin & sign in" : "Sign in"}</button>
+        {!setup && <button type="button" onClick={() => setForgot(true)} className="w-full text-sm text-primary underline underline-offset-4">Forgot password?</button>}
       </form>
     </div>
   );
