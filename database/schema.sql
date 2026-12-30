@@ -180,3 +180,16 @@ CREATE TABLE dbo.password_resets (
 );
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_password_resets_user')
   CREATE INDEX ix_password_resets_user ON dbo.password_resets(user_id, created_at DESC);
+
+-- v4: monthly recurring invoices - a shared list of service providers billed every month.
+-- created_by is not a foreign key: deleting a user keeps the entries they added.
+IF OBJECT_ID(N'dbo.monthly_recurring_invoices', N'U') IS NULL
+CREATE TABLE dbo.monthly_recurring_invoices (
+  id               UNIQUEIDENTIFIER NOT NULL
+    CONSTRAINT pk_monthly_recurring_invoices PRIMARY KEY DEFAULT NEWID(),
+  service_provider NVARCHAR(200)    NOT NULL
+    CONSTRAINT ck_monthly_recurring_provider CHECK (LEN(LTRIM(RTRIM(service_provider))) BETWEEN 1 AND 200),
+  note             NVARCHAR(2000)   NOT NULL CONSTRAINT df_monthly_recurring_note DEFAULT N'',
+  created_by       UNIQUEIDENTIFIER NOT NULL,
+  created_at       DATETIME2(3)     NOT NULL CONSTRAINT df_monthly_recurring_created_at DEFAULT SYSUTCDATETIME()
+);

@@ -3,11 +3,12 @@ import { useState, type ReactNode } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { LayoutGrid, FileText, CheckCircle2, CreditCard, Plus, Pencil, Trash2, Check, X, Users, LogOut, Shield, Building2, BarChart3, Receipt, History, MessageCircle, KeyRound } from "lucide-react";
+import { LayoutGrid, FileText, CheckCircle2, CreditCard, Plus, Pencil, Trash2, Check, X, Users, LogOut, Shield, Building2, BarChart3, Receipt, History, MessageCircle, KeyRound, Repeat2 } from "lucide-react";
 import { type Invoice, type Approval, type Payment, total, money, fmtDate, balance, canEdit, canRecordPayment } from "@/lib/invoices";
 import { Button } from "@/components/ui/button";
 import { SuppliersView, InvoiceEditor, ApprovalHistory, PaymentEditor, ExpenseCharts, ReportsView, ExportButton, FinanceModal } from "@/components/finance";
 import { InvoiceOwnersView } from "@/components/invoice-owners";
+import { RecurringInvoicesView } from "@/components/recurring-invoices";
 import { recordPayment, listInvoices, setInvoiceApproval, deleteInvoice } from "@/lib/finance.functions";
 import { signOut as signOutFn } from "@/lib/auth.functions";
 import { openInvoicePdf } from "@/lib/invoice-pdf";
@@ -16,14 +17,14 @@ import { createAppUser, deleteAppUser, setAppUserRole, setAppUserPassword, listU
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({ meta: [
-    { title: "Dashboard — Payable Control" }, { name: "description", content: "Invoices, approvals, payments and users." },
+    { title: "Dashboard — Payable Control" }, { name: "description", content: "Invoices, recurring services, approvals, payments and users." },
     { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" },
-    { property: "og:title", content: "Dashboard — Payable Control" }, { property: "og:description", content: "Invoices, approvals, payments and users." },
+    { property: "og:title", content: "Dashboard — Payable Control" }, { property: "og:description", content: "Invoices, recurring services, approvals, payments and users." },
   ] }),
   component: App,
 });
 
-type View = "overview" | "invoices" | "approvals" | "payments" | "users" | "suppliers" | "expenses" | "gst" | "reports" | "owners" | "assistant";
+type View = "overview" | "invoices" | "recurring" | "approvals" | "payments" | "users" | "suppliers" | "expenses" | "gst" | "reports" | "owners" | "assistant";
 const statusCls: Record<string, string> = {
   Pending: "bg-warning/15 text-warning", Approved: "bg-success/15 text-success", Rejected: "bg-destructive/15 text-destructive",
   Scheduled: "bg-muted text-muted-foreground", Processing: "bg-info/15 text-info", Paid: "bg-success/15 text-success", "On hold": "bg-warning/15 text-warning",
@@ -61,8 +62,8 @@ function App() {
   const signOut = async () => { await qc.cancelQueries(); try { await logout(); } finally { qc.clear(); navigate({ to: "/auth", replace: true }); } };
   const pending = list.filter((i) => i.approval === "Pending").length;
 
-  const nav: [View, string, typeof FileText][] = [["overview", "Overview", LayoutGrid], ["invoices", "Invoices", FileText], ["approvals", "Approvals", CheckCircle2], ["payments", "Payments", CreditCard], ["suppliers", "Suppliers", Building2], ["gst", "GST Management", Receipt], ["expenses", "Expense Tracking", BarChart3], ["reports", "Reports", FileText], ["assistant", "Assistant", MessageCircle], ...(me.isAdmin ? [["owners", "Invoice owners", Users] as [View, string, typeof FileText], ["users", "Users", Users] as [View, string, typeof FileText]] : [])];
-  const titles: Record<View, string> = { overview: "Overview", invoices: "Invoices", approvals: "Approvals", payments: "Payments", users: "Users", suppliers: "Supplier management", gst: "GST Management", expenses: "Expense Tracking", reports: "Reports", owners: "Invoice owners", assistant: "Finance assistant" };
+  const nav: [View, string, typeof FileText][] = [["overview", "Overview", LayoutGrid], ["invoices", "Invoices", FileText], ["recurring", "Recurring invoices", Repeat2], ["approvals", "Approvals", CheckCircle2], ["payments", "Payments", CreditCard], ["suppliers", "Suppliers", Building2], ["gst", "GST Management", Receipt], ["expenses", "Expense Tracking", BarChart3], ["reports", "Reports", FileText], ["assistant", "Assistant", MessageCircle], ...(me.isAdmin ? [["owners", "Invoice owners", Users] as [View, string, typeof FileText], ["users", "Users", Users] as [View, string, typeof FileText]] : [])];
+  const titles: Record<View, string> = { overview: "Overview", invoices: "Invoices", recurring: "Monthly Recurring Invoices List", approvals: "Approvals", payments: "Payments", users: "Users", suppliers: "Supplier management", gst: "GST Management", expenses: "Expense Tracking", reports: "Reports", owners: "Invoice owners", assistant: "Finance assistant" };
   const rowActions = (i: Invoice) => canEdit(i, me.userId, me.isAdmin) ? <><IconBtn label="Edit" onClick={() => setEditing(i)}><Pencil size={15} /></IconBtn><IconBtn label="Delete" onClick={() => remove(i.id)}><Trash2 size={15} /></IconBtn></> : <span className="text-xs text-muted-foreground">Locked</span>;
   const initials = me.name.split(/[\s@]/).filter(Boolean).slice(0, 2).map((s) => s[0]?.toUpperCase()).join("");
 
@@ -101,6 +102,7 @@ function App() {
           {view === "reports" && <ReportsView list={list}/>}
           {view === "overview" && <Overview list={list} onAdd={() => setEditing("new")} onAll={() => setView("invoices")} actions={rowActions} />}
           {view === "invoices" && <Invoices list={list} onAdd={() => setEditing("new")} actions={rowActions} />}
+          {view === "recurring" && <RecurringInvoicesView/>}
           {view === "approvals" && <Approvals list={list} isAdmin={me.isAdmin} update={(id, p) => update.mutate({ id, p })} />}
           {view === "payments" && <Payments list={list} />}
           {view === "assistant" && <FinanceAssistant/>}

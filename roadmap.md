@@ -27,3 +27,8 @@
 - [x] Suppliers deletable only by their creator or an admin
 - [x] Theme refresh (green GST heading row, tinted overview tiles)
 - [x] Unit + SQL Server integration tests, production build and end-to-end smoke test
+
+# Version 4 (self-hosted, same SQL Server database as v3)
+- [x] Monthly recurring invoices list
+- [x] Spending trends summary on Expense Tracking
+- [x] Unit + SQL Server integration tests, production build and browser check

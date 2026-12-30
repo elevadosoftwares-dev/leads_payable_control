@@ -36,6 +36,8 @@ gateway or `@lovable.dev/*` packages.
   authoritative. Model calls go through `src/lib/ai/openai.server.ts`; supplier bank details and
   contacts are never sent to the model.
 - Suppliers are deleted only by their creator or an admin (`removeSupplier`).
+- Monthly recurring invoices are a shared team list: any signed-in user may add, edit or delete
+  entries (`src/server/recurring-invoices.server.ts`).
 - Password recovery uses one-time tokens in `dbo.password_resets` (SHA-256 stored, 60 minutes,
   single use) emailed over SMTP to the public `/reset-password` page; the token travels in the URL
   fragment. A reset or an admin "Set password" ends all of that user's sessions. Never treat an

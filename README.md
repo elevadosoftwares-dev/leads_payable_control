@@ -5,7 +5,17 @@ Self-hosted: one Node.js process and a Microsoft SQL Server database. No cloud s
 needed, except OpenAI for the optional AI features and an SMTP server for optional
 password-reset emails.
 
-**Version 3** adds, on top of v2 (`payable_hub_v2`), using the **same database**:
+**Version 4** adds, on top of v3 (`payable_v3`), using the **same database**:
+
+- **Recurring invoices** (sidebar): a shared list of service providers billed every month, with
+  notes. Any signed-in user can add, edit or delete entries.
+- **Spending trends explained** is now also on the Expense Tracking page.
+
+Upgrading from v3 needs no manual database work: on first start v4 adds one new table,
+`dbo.monthly_recurring_invoices`. Nothing existing is changed, so v3 can keep running against the
+same database. To run both on one server, give them different ports (`PORT` in `.env`).
+
+**Version 3** added, on top of v2 (`payable_hub_v2`), using the **same database**:
 
 - **Finance assistant** (sidebar → Assistant): ask questions about invoices, suppliers, balances
   and GST; answers stream in and are not saved.
@@ -69,6 +79,7 @@ src/components/*                (server functions: run on      (DB pool, session
 | Invoice PDFs: ≤ 10 MB, real PDFs, stored as `<user id>/<uuid>.pdf`; anyone signed in can open a PDF attached to an invoice | `dbo.invoice_pdfs` + `src/server/finance.server.ts` |
 | AI autofill only suggests values for the unsaved form; the user reviews them first | `src/lib/invoice-ai.ts` |
 | Suppliers are deleted only by their creator or an admin | `removeSupplier` in `src/server/finance.server.ts` |
+| Recurring invoices are a shared list: any signed-in user can add, edit or delete entries | `requireAuth` + `src/server/recurring-invoices.server.ts` |
 | Finance AI is advisory only: rule checks and due dates are computed in code; the model only comments on data loaded on the server for a signed-in user; supplier bank details and contacts are never sent | `src/lib/finance-ai.ts`, `src/lib/finance-ai.server.ts` |
 | Reset links: random token (only its SHA-256 is stored), 60 minutes, single use, at most one email per account per minute, same response for unknown emails; a reset or admin "Set password" signs the user out everywhere | `dbo.password_resets` + `src/server/password-reset.server.ts` |
 
@@ -80,6 +91,7 @@ src/components/*                (server functions: run on      (DB pool, session
 | `src/server/db.server.ts` | Parses `DATABASE_URL`, connection pool, auto-creates the DB and applies the schema |
 | `src/server/auth.server.ts`, `crypto.server.ts` | Sessions (cookie + `dbo.sessions`), password hashing |
 | `src/server/finance.server.ts` | Suppliers, invoices, approvals, payments, owners, PDFs (SQL + access rules) |
+| `src/server/recurring-invoices.server.ts`, `src/lib/recurring-invoices.functions.ts`, `src/components/recurring-invoices.tsx` | Monthly recurring invoices list |
 | `src/lib/auth-middleware.ts` | `requireAuth` / `requireAdmin` guards for server functions |
 | `src/lib/auth.functions.ts` | `signIn`, `signOut`, `getSession`, `needsSetup`, `createFirstAdmin` |
 | `src/lib/admin.functions.ts` | Users: list, create, delete, change role, set password (admin only) |
@@ -112,7 +124,7 @@ Copy `.env.example` to `.env` and fill it in.
 
 ## Run locally
 
-Requires Node.js 22 or newer and a reachable SQL Server.
+Requires Node.js 22.9 or newer and a reachable SQL Server.
 
 ```sh
 npm install        # once, or after package.json changes

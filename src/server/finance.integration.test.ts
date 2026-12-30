@@ -317,6 +317,28 @@ describe.skipIf(!url)("SQL Server finance rules", { timeout: 30_000 }, () => {
     expect(await invoiceByNumber("OWN-1")).toMatchObject({ owner: "Finance", owner_id: null });
   });
 
+  it("recurring invoices: shared list any user can add to, edit and delete from", async () => {
+    const rec = await import("./recurring-invoices.server");
+    await rec.saveRecurringInvoice(alice, { service_provider: "Zeta Hosting", note: "" });
+    await rec.saveRecurringInvoice(alice, { service_provider: "Acme Telecom", note: "Fibre" });
+    const rows = await rec.listRecurringInvoices();
+    expect(rows.map((r) => r.service_provider)).toEqual(["Acme Telecom", "Zeta Hosting"]);
+    expect(rows[0]).toMatchObject({ note: "Fibre", created_by: alice.userId });
+    const id = rows[0]!.id;
+    await rec.saveRecurringInvoice(bob, { id, service_provider: "Acme Telecom", note: "5G" });
+    expect((await rec.listRecurringInvoices())[0]).toMatchObject({
+      id,
+      note: "5G",
+      created_by: alice.userId, // editing keeps the original creator
+    });
+    await rec.removeRecurringInvoice(id);
+    expect(await rec.listRecurringInvoices()).toHaveLength(1);
+    await expect(rec.removeRecurringInvoice(id)).rejects.toThrow("could not be deleted");
+    await expect(
+      rec.saveRecurringInvoice(bob, { id, service_provider: "Gone", note: "" }),
+    ).rejects.toThrow("no longer exists");
+  });
+
   it("invoice PDFs: upload, attach, team access, cleanup", async () => {
     await expect(fin.uploadPdf(alice, pdfForm("not a pdf"))).rejects.toThrow("not a valid PDF");
     const path = await fin.uploadPdf(alice, pdfForm());
